@@ -1,85 +1,93 @@
-import { useState } from "react";
+"use client";
+
+import { useState, useTransition } from "react";
 import { Send, CheckCircle2, Copy, Check, AlertCircle } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { Submission } from "./types";
+import type { Submission, MasterTemplate } from "./types";
+import { createPengajuan } from "@/app/actions";
 
 interface AjukanTabProps {
   submissions: Submission[];
-  setSubmissions: (subs: Submission[]) => void;
+  onNewSubmission: (sub: Submission) => void;
   newlySubmitted: Submission | null;
   setNewlySubmitted: (sub: Submission | null) => void;
   handleQuickTrack: (id: string) => void;
+  masterTemplates: MasterTemplate[];
 }
 
 export function AjukanTab({
   submissions,
-  setSubmissions,
+  onNewSubmission,
   newlySubmitted,
   setNewlySubmitted,
   handleQuickTrack,
+  masterTemplates,
 }: AjukanTabProps) {
   // Form states managed locally
   const [nama, setNama] = useState("");
   const [nim, setNim] = useState("");
   const [email, setEmail] = useState("");
-  const [jenisSurat, setJenisSurat] = useState("");
+  const [templateId, setTemplateId] = useState("");
   const [tujuan, setTujuan] = useState("");
 
   const [copied, setCopied] = useState(false);
   const [showError, setShowError] = useState(false);
+  const [isPending, startTransition] = useTransition();
+  const [submitError, setSubmitError] = useState<string | null>(null);
 
   // Handler kirim pengajuan
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!jenisSurat) {
+    if (!templateId) {
       setShowError(true);
       return;
     }
     setShowError(false);
+    setSubmitError(null);
 
-    // Generate ID pelacakan surat
-    const year = new Date().getFullYear();
-    const nextNumber = submissions.length + 1;
-    const formattedNumber = String(nextNumber).padStart(4, "0");
-    const newId = `SRT-${year}-${formattedNumber}`;
+    const selectedTemplate = masterTemplates.find((t) => t.id === templateId);
+    const jenisSuratNama = selectedTemplate?.nama_surat ?? templateId;
 
-    // Tanggal hari ini
-    const dateOptions: Intl.DateTimeFormatOptions = {
-      day: "numeric",
-      month: "short",
-      year: "numeric",
-    };
-    const todayStr = new Date().toLocaleDateString("id-ID", dateOptions);
+    startTransition(async () => {
+      const result = await createPengajuan({
+        nim_nip: nim,
+        template_id: templateId,
+        payload_data: {
+          nama,
+          email: email || undefined,
+          tujuan,
+        },
+      });
 
-    const newSub: Submission = {
-      id: newId,
-      jenisSurat,
-      tanggal: todayStr,
-      status: "DIKIRIM",
-      tujuan,
-      nama,
-      nim,
-      email,
-    };
+      if (!result.success || !result.data) {
+        setSubmitError(result.error || "Gagal mengirim pengajuan. Coba lagi.");
+        return;
+      }
 
-    const updated = [newSub, ...submissions];
-    setSubmissions(updated);
-    localStorage.setItem("sipas_submissions", JSON.stringify(updated));
-    setNewlySubmitted(newSub);
+      const newSub = result.data;
+      onNewSubmission(newSub);
+      setNewlySubmitted(newSub);
 
-    // Call Kafka endpoint to send email
-    if (email) {
-      fetch("/api/kafka/send-email", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          to: email,
-          subject: `[SIPAS] Permohonan Surat ${jenisSurat} Berhasil Diajukan`,
-          emailBody: `Halo ${nama},\n\nPermohonan surat Anda dengan jenis "${jenisSurat}" telah berhasil diajukan dengan rincian sebagai berikut:\n\n- ID Pelacakan: ${newId}\n- Tanggal Pengajuan: ${todayStr}\n- Keperluan: ${tujuan || "-"}\n\nPermohonan Anda saat ini berstatus DIKIRIM (Pending) dan sedang menunggu verifikasi admin. Anda akan menerima notifikasi email berikutnya jika status permohonan Anda diperbarui.\n\nTerima kasih,\nTim SIPAS BAAK`,
-          sender: "mahasiswa",
-        }),
-      }).catch((err) => console.error("Failed to send email event to Kafka:", err));
-    }
+      // Call Kafka endpoint to send email
+      if (email) {
+        const tanggalStr = new Date(newSub.created_at).toLocaleDateString("id-ID", {
+          day: "numeric",
+          month: "short",
+          year: "numeric",
+        });
+
+        fetch("/api/kafka/send-email", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            to: email,
+            subject: `[SIPAS] Permohonan Surat ${jenisSuratNama} Berhasil Diajukan`,
+            emailBody: `Halo ${nama},\n\nPermohonan surat Anda dengan jenis "${jenisSuratNama}" telah berhasil diajukan dengan rincian sebagai berikut:\n\n- ID Pelacakan: ${newSub.id}\n- Tanggal Pengajuan: ${tanggalStr}\n- Keperluan: ${tujuan || "-"}\n\nPermohonan Anda saat ini berstatus DIKIRIM (Pending) dan sedang menunggu verifikasi admin. Anda akan menerima notifikasi email berikutnya jika status permohonan Anda diperbarui.\n\nTerima kasih,\nTim SIPAS BAAK`,
+            sender: "mahasiswa",
+          }),
+        }).catch((err) => console.error("Failed to send email event to Kafka:", err));
+      }
+    });
   };
 
   // Handler salin teks
@@ -88,6 +96,9 @@ export function AjukanTab({
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   };
+
+  // Short display ID (first 8 chars of UUID)
+  const displayId = (id: string) => id.substring(0, 8).toUpperCase();
 
   return (
     <div className="bg-white border border-slate-200/60 rounded-2xl shadow-sm p-8 max-w-2xl mx-auto w-full">
@@ -106,6 +117,7 @@ export function AjukanTab({
                 type="text"
                 value={nama}
                 onChange={(e) => setNama(e.target.value)}
+                required
                 className="bg-slate-50/70 border border-slate-200/80 rounded-xl px-4 py-3 text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
               />
             </div>
@@ -117,6 +129,7 @@ export function AjukanTab({
                 type="text"
                 value={nim}
                 onChange={(e) => setNim(e.target.value)}
+                required
                 className="bg-slate-50/70 border border-slate-200/80 rounded-xl px-4 py-3 text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
               />
             </div>
@@ -139,9 +152,9 @@ export function AjukanTab({
                 Jenis Surat <span className="text-red-500">*</span>
               </label>
               <select
-                value={jenisSurat}
+                value={templateId}
                 onChange={(e) => {
-                  setJenisSurat(e.target.value);
+                  setTemplateId(e.target.value);
                   if (e.target.value) setShowError(false);
                 }}
                 className={cn(
@@ -150,12 +163,11 @@ export function AjukanTab({
                 )}
               >
                 <option value="">-- Pilih Jenis Surat --</option>
-                <option value="Surat Keterangan Aktif Kuliah">Surat Keterangan Aktif Kuliah</option>
-                <option value="Surat Pengantar Penelitian/Skripsi">Surat Pengantar Penelitian/Skripsi</option>
-                <option value="Surat Rekomendasi">Surat Rekomendasi</option>
-                <option value="Surat Keterangan Lulus">Surat Keterangan Lulus</option>
-                <option value="Surat Izin Penelitian">Surat Izin Penelitian</option>
-                <option value="Lainnya">Lainnya</option>
+                {masterTemplates.map((tmpl) => (
+                  <option key={tmpl.id} value={tmpl.id}>
+                    {tmpl.nama_surat}
+                  </option>
+                ))}
               </select>
               {showError && (
                 <p className="text-[10px] text-red-500 font-semibold flex items-center gap-1 mt-1">
@@ -176,13 +188,21 @@ export function AjukanTab({
               />
             </div>
 
+            {/* Submit Error */}
+            {submitError && (
+              <p className="text-[10px] text-red-500 font-semibold flex items-center gap-1">
+                <AlertCircle size={12} /> {submitError}
+              </p>
+            )}
+
             {/* Submit Button */}
             <button
               type="submit"
-              className="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-xs rounded-xl py-3.5 flex items-center justify-center gap-2 transition-all duration-200 shadow-sm"
+              disabled={isPending}
+              className="w-full bg-indigo-600 hover:bg-indigo-700 disabled:bg-indigo-400 text-white font-semibold text-xs rounded-xl py-3.5 flex items-center justify-center gap-2 transition-all duration-200 shadow-sm"
             >
-              Kirim Pengajuan
-              <Send size={13} className="transform rotate-45 -translate-y-[1px]" />
+              {isPending ? "Mengirim..." : "Kirim Pengajuan"}
+              {!isPending && <Send size={13} className="transform rotate-45 -translate-y-[1px]" />}
             </button>
           </form>
         </div>
@@ -202,7 +222,7 @@ export function AjukanTab({
           <div className="bg-slate-50 border border-slate-200/80 rounded-2xl p-6 my-6 w-full max-w-sm flex flex-col gap-2">
             <span className="text-[10px] font-bold text-slate-400 tracking-wider">NOMOR PELACAKAN</span>
             <div className="flex items-center justify-center gap-3">
-              <span className="text-xl font-black text-indigo-700 font-mono tracking-widest">
+              <span className="text-base font-black text-indigo-700 font-mono tracking-widest">
                 {newlySubmitted.id}
               </span>
               <button
@@ -235,8 +255,11 @@ export function AjukanTab({
             <button
               onClick={() => {
                 setNewlySubmitted(null);
-                setJenisSurat("");
+                setTemplateId("");
                 setTujuan("");
+                setNama("");
+                setNim("");
+                setEmail("");
               }}
               className="flex-1 bg-white border border-slate-200 text-slate-600 hover:bg-slate-50 font-semibold text-xs py-3.5 rounded-xl transition-all duration-200"
             >

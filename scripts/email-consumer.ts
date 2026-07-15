@@ -69,7 +69,7 @@ const run = async () => {
             to: recipientList,
             subject: subject,
             html: `
-              <div style="font-family: sans-serif; max-width: 600px; margin: 0 auto; border: 1px solid #e2e8f0; border-radius: 16px; overflow: hidden; box-shadow: 0 4px 10px rgba(0, 0, 0, 0.05); background-color: #ffffff;">
+              <div style="font-family: 'Times New Roman', Times, serif; max-width: 600px; margin: 0 auto; border: 1px solid #e2e8f0; border-radius: 16px; overflow: hidden; box-shadow: 0 4px 10px rgba(0, 0, 0, 0.05); background-color: #ffffff;">
                 <div style="background: linear-gradient(135deg, #6366f1 0%, #4f46e5 100%); color: white; padding: 28px; text-align: center;">
                   <h1 style="margin: 0; font-size: 22px; font-weight: 900; letter-spacing: 0.05em; text-transform: uppercase;">SIPAS SYSTEM</h1>
                   <p style="margin: 6px 0 0 0; font-size: 11px; opacity: 0.85; font-weight: 600; letter-spacing: 0.02em;">Universitas Muhammadiyah Pontianak</p>
@@ -78,7 +78,7 @@ const run = async () => {
                   ${body.replace(/\n/g, "<br/>")}
                 </div>
                 <div style="background-color: #f8fafc; border-top: 1px solid #f1f5f9; padding: 18px 24px; text-align: center; font-size: 11px; color: #94a3b8; line-height: 1.5;">
-                  Email ini dikirim secara otomatis oleh antrean Kafka SIPAS.<br/>
+                  Email ini dikirim secara otomatis oleh SIPAS.<br/>
                   Mohon tidak membalas email ini secara langsung.
                 </div>
               </div>

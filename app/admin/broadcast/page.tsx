@@ -14,7 +14,8 @@ import {
   User,
   Info
 } from "lucide-react";
-import { Submission } from "@/components/sipas/types";
+import type { Submission } from "@/components/sipas/types";
+import { getAllPengajuan } from "@/app/actions";
 
 export default function AdminBroadcastPage() {
   const [submissions, setSubmissions] = useState<Submission[]>([]);
@@ -40,18 +41,22 @@ export default function AdminBroadcastPage() {
   const [attachment, setAttachment] = useState<{ name: string; type: string; base64: string } | null>(null);
 
   useEffect(() => {
-    // Load student submissions
-    const saved = localStorage.getItem("sipas_submissions");
-    if (saved) {
-      setSubmissions(JSON.parse(saved));
-    }
+    const loadData = async () => {
+      try {
+        const data = await getAllPengajuan();
+        setSubmissions(data);
+      } catch (err) {
+        console.error("Error loading submissions:", err);
+      }
+    };
+    loadData();
   }, []);
 
   // Filtered submissions for the checklist
   const filteredSubmissions = submissions.filter((sub) => {
     const matchesSearch = 
-      sub.nama.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      sub.nim.includes(searchQuery) ||
+      sub.payload_data.nama.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      sub.nim_nip.includes(searchQuery) ||
       sub.id.toLowerCase().includes(searchQuery.toLowerCase());
     
     const matchesStatus = statusFilter === "ALL" || sub.status === statusFilter;
@@ -156,10 +161,10 @@ export default function AdminBroadcastPage() {
       
       const selectedSubs = submissions.filter((s) => selectedIds.includes(s.id));
       recipients = selectedSubs.map((sub) => ({
-        email: sub.email || `${sub.nim}@student.unmuhpnk.ac.id`, // fallback student email
-        nama: sub.nama,
-        nim: sub.nim,
-        jenisSurat: sub.jenisSurat,
+        email: sub.payload_data.email || `${sub.nim_nip}@student.unmuhpnk.ac.id`, // fallback student email
+        nama: sub.payload_data.nama,
+        nim: sub.nim_nip,
+        jenisSurat: sub.master_template?.nama_surat ?? sub.template_id,
         id: sub.id,
       }));
     }
@@ -536,7 +541,7 @@ export default function AdminBroadcastPage() {
                       />
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center justify-between gap-2">
-                          <h4 className="text-[11px] font-bold text-slate-800 truncate">{sub.nama}</h4>
+                          <h4 className="text-[11px] font-bold text-slate-800 truncate">{sub.payload_data.nama}</h4>
                           <span
                             className={`text-[8px] font-bold px-1.5 py-0.5 rounded border shrink-0 ${
                               sub.status === "DIKIRIM"
@@ -550,11 +555,11 @@ export default function AdminBroadcastPage() {
                           </span>
                         </div>
                         <p className="text-[9px] text-slate-400 font-semibold truncate mt-0.5">
-                          {sub.jenisSurat} • NIM. {sub.nim}
+                          {sub.master_template?.nama_surat ?? sub.template_id} • NIM. {sub.nim_nip}
                         </p>
-                        {sub.email ? (
+                        {sub.payload_data.email ? (
                           <p className="text-[8px] text-indigo-600/80 font-mono truncate mt-0.5">
-                            ✉️ {sub.email}
+                            ✉️ {sub.payload_data.email}
                           </p>
                         ) : (
                           <p className="text-[8px] text-rose-500 font-semibold truncate mt-0.5">

@@ -1,20 +1,16 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useTransition } from "react";
 import { 
-  FileSpreadsheet, 
   Search, 
   Eye, 
   Calendar,
   AlertCircle,
-  FileText,
-  TrendingUp,
-  CheckCircle2,
-  Clock,
-  ArrowUpDown
+  Loader2
 } from "lucide-react";
-import { Submission } from "@/components/sipas/types";
+import type { Submission } from "@/components/sipas/types";
 import { PdfPreviewModal } from "@/components/admin/pdf-preview-modal";
+import { getAllPengajuan, updatePengajuanStatus } from "@/app/actions";
 
 export default function AdminPengajuanPage() {
   const [submissions, setSubmissions] = useState<Submission[]>([]);
@@ -22,13 +18,22 @@ export default function AdminPengajuanPage() {
   const [statusFilter, setStatusFilter] = useState<"ALL" | "DIKIRIM" | "DIKERJAKAN" | "SELESAI">("ALL");
   const [selectedSubmission, setSelectedSubmission] = useState<Submission | null>(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [isPending, startTransition] = useTransition();
 
   useEffect(() => {
-    // Load submissions from localStorage
-    const saved = localStorage.getItem("sipas_submissions");
-    if (saved) {
-      setSubmissions(JSON.parse(saved));
-    }
+    const loadData = async () => {
+      setLoading(true);
+      try {
+        const data = await getAllPengajuan();
+        setSubmissions(data);
+      } catch (err) {
+        console.error("Error loading submissions:", err);
+      } finally {
+        setLoading(false);
+      }
+    };
+    loadData();
   }, []);
 
   const getFormattedDate = () => {
@@ -41,38 +46,50 @@ export default function AdminPengajuanPage() {
     return new Date().toLocaleDateString("id-ID", options);
   };
 
+  const formatDate = (dateStr: string) => {
+    return new Date(dateStr).toLocaleDateString("id-ID", {
+      day: "numeric",
+      month: "short",
+      year: "numeric",
+    });
+  };
+
   // Status update handler
   const handleStatusChange = (id: string, newStatus: "DIKIRIM" | "DIKERJAKAN" | "SELESAI") => {
-    let targetSub: Submission | undefined;
-    const updated = submissions.map((sub) => {
-      if (sub.id === id) {
-        targetSub = { ...sub, status: newStatus };
-        return targetSub;
-      }
-      return sub;
-    });
-    setSubmissions(updated);
-    localStorage.setItem("sipas_submissions", JSON.stringify(updated));
+    startTransition(async () => {
+      const result = await updatePengajuanStatus(id, newStatus);
+      
+      if (result.success && result.data) {
+        const updatedSub = result.data;
+        setSubmissions((prev) =>
+          prev.map((sub) => (sub.id === id ? updatedSub : sub))
+        );
 
-    // Send Kafka notification if student has email
-    if (targetSub && targetSub.email) {
-      fetch("/api/kafka/send-email", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          to: targetSub.email,
-          subject: `[SIPAS] Status Permohonan Surat ${targetSub.jenisSurat} Diperbarui: ${newStatus}`,
-          emailBody: `Halo ${targetSub.nama},\n\nKami menginformasikan bahwa status permohonan surat Anda dengan rincian berikut telah diperbarui:\n\n- ID Pelacakan: ${targetSub.id}\n- Jenis Surat: ${targetSub.jenisSurat}\n- Status Baru: ${newStatus}\n\n${
-            newStatus === "DIKERJAKAN"
-              ? "Surat Anda saat ini sedang diproses oleh staf administrasi program studi."
-              : newStatus === "SELESAI"
-              ? "Surat Anda telah selesai diproses dan siap diambil di Kantor BAAK / Tata Usaha Program Studi."
-              : "Surat Anda sedang dalam antrean verifikasi."
-          }\n\nSilakan kunjungi portal mahasiswa untuk melacak detail lebih lanjut.\n\nTerima kasih,\nTim SIPAS BAAK`,
-          sender: "admin",
-        }),
-      }).catch((err) => console.error("Failed to send status update email :", err));
-    }
+        // Send Kafka notification if student has email
+        const email = updatedSub.payload_data.email;
+        if (email) {
+          const jenisSurat = updatedSub.master_template?.nama_surat ?? updatedSub.template_id;
+          fetch("/api/kafka/send-email", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              to: email,
+              subject: `[SIPAS] Status Permohonan Surat ${jenisSurat} Diperbarui: ${newStatus}`,
+              emailBody: `Halo ${updatedSub.payload_data.nama},\n\nKami menginformasikan bahwa status permohonan surat Anda dengan rincian berikut telah diperbarui:\n\n- ID Pelacakan: ${updatedSub.id}\n- Jenis Surat: ${jenisSurat}\n- Status Baru: ${newStatus}\n\n${
+                newStatus === "DIKERJAKAN"
+                  ? "Surat Anda saat ini sedang diproses oleh staf administrasi program studi."
+                  : newStatus === "SELESAI"
+                  ? "Surat Anda telah selesai diproses dan siap diambil di Kantor BAAK / Tata Usaha Program Studi."
+                  : "Surat Anda sedang dalam antrean verifikasi."
+              }\n\nSilakan kunjungi portal mahasiswa untuk melacak detail lebih lanjut.\n\nTerima kasih,\nTim SIPAS BAAK`,
+              sender: "admin",
+            }),
+          }).catch((err) => console.error("Failed to send status update email:", err));
+        }
+      } else {
+        console.error("Failed to update status:", result.error);
+      }
+    });
   };
 
   // PDF Preview Trigger
@@ -83,15 +100,26 @@ export default function AdminPengajuanPage() {
 
   // Filtered Submissions logic
   const filteredSubmissions = submissions.filter((sub) => {
+    const nama = sub.payload_data.nama?.toLowerCase() ?? "";
+    const searchLower = searchQuery.toLowerCase();
     const matchesSearch = 
-      sub.nama.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      sub.nim.includes(searchQuery) ||
-      sub.id.toLowerCase().includes(searchQuery.toLowerCase());
+      nama.includes(searchLower) ||
+      sub.nim_nip.includes(searchQuery) ||
+      sub.id.toLowerCase().includes(searchLower);
       
     const matchesStatus = statusFilter === "ALL" || sub.status === statusFilter;
     
     return matchesSearch && matchesStatus;
   });
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center py-20 text-slate-500 gap-2">
+        <Loader2 className="animate-spin text-indigo-600" size={24} />
+        <span className="text-xs font-semibold">Memuat data pengajuan...</span>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6 animate-in fade-in duration-300">
@@ -164,26 +192,26 @@ export default function AdminPengajuanPage() {
                   <tr key={sub.id} className="hover:bg-slate-50/40 transition-colors">
                     
                     {/* ID */}
-                    <td className="px-6 py-4 font-mono text-indigo-600 font-bold">
-                      {sub.id}
+                    <td className="px-6 py-4 font-mono text-indigo-600 font-bold text-[11px]">
+                      {sub.id.substring(0, 8).toUpperCase()}
                     </td>
 
                     {/* Student Name & NIM */}
                     <td className="px-6 py-4">
                       <div className="flex flex-col">
-                        <span className="font-bold text-slate-800">{sub.nama}</span>
-                        <span className="text-[10px] text-slate-400 font-medium">NIM. {sub.nim}</span>
+                        <span className="font-bold text-slate-800">{sub.payload_data.nama}</span>
+                        <span className="text-[10px] text-slate-400 font-medium">NIM. {sub.nim_nip}</span>
                       </div>
                     </td>
 
                     {/* Document Type */}
                     <td className="px-6 py-4 text-slate-700 max-w-xs truncate">
-                      {sub.jenisSurat}
+                      {sub.master_template?.nama_surat ?? sub.template_id}
                     </td>
 
                     {/* Date */}
                     <td className="px-6 py-4 text-slate-500">
-                      {sub.tanggal}
+                      {formatDate(sub.created_at)}
                     </td>
 
                     {/* Status Select Dropdown */}
@@ -192,7 +220,8 @@ export default function AdminPengajuanPage() {
                         <select
                           value={sub.status}
                           onChange={(e) => handleStatusChange(sub.id, e.target.value as any)}
-                          className={`text-[10px] font-bold px-3 py-1.5 rounded-xl border focus:outline-none focus:ring-2 focus:ring-indigo-500/10 cursor-pointer ${
+                          disabled={isPending}
+                          className={`text-[10px] font-bold px-3 py-1.5 rounded-xl border focus:outline-none focus:ring-2 focus:ring-indigo-500/10 cursor-pointer disabled:opacity-50 ${
                             sub.status === "DIKIRIM"
                               ? "bg-amber-50 text-amber-600 border-amber-200"
                               : sub.status === "DIKERJAKAN"

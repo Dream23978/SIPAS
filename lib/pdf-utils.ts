@@ -1,16 +1,17 @@
 import { PDFDocument, rgb, StandardFonts } from "pdf-lib";
+import type { Submission } from "@/components/sipas/types";
 
-interface SubmissionData {
-  id: string;
-  jenisSurat: string;
-  tanggal: string;
-  status: string;
-  tujuan: string;
-  nama: string;
-  nim: string;
-}
-
-export async function generateLetterPdf(submission: SubmissionData): Promise<Uint8Array> {
+export async function generateLetterPdf(submission: Submission): Promise<Uint8Array> {
+  // Extract fields from new schema
+  const nama = submission.payload_data.nama;
+  const nim = submission.nim_nip;
+  const tujuan = submission.payload_data.tujuan;
+  const jenisSurat = submission.master_template?.nama_surat ?? submission.template_id;
+  const tanggal = new Date(submission.created_at).toLocaleDateString("id-ID", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
   const pdfDoc = await PDFDocument.create();
   
   // A4 size: 595.276 x 841.89 points
@@ -69,7 +70,7 @@ export async function generateLetterPdf(submission: SubmissionData): Promise<Uin
   });
   
   // 2. Judul Surat
-  const title = submission.jenisSurat.toUpperCase();
+  const title = jenisSurat.toUpperCase();
   page.drawText(title, {
     x: 50,
     y: height - 150,
@@ -78,7 +79,7 @@ export async function generateLetterPdf(submission: SubmissionData): Promise<Uin
     color: rgb(0.1, 0.1, 0.1),
   });
   
-  const serialNumber = `Nomor: ${submission.id}/A.6/FI-UM/2026`;
+  const serialNumber = `Nomor: ${submission.id.substring(0, 8).toUpperCase()}/A.6/FI-UM/2026`;
   page.drawText(serialNumber, {
     x: 50,
     y: height - 165,
@@ -89,7 +90,7 @@ export async function generateLetterPdf(submission: SubmissionData): Promise<Uin
   
   // 3. Pembuka Surat
   let currentY = height - 210;
-  page.drawText("Yang bertanda tangan di bawah ini, Ketua Program Studi Informatika", {
+  page.drawText("Yang bertanda tangan di bawah ini, Ketua Program Studi Sistem Informasi", {
     x: 50,
     y: currentY,
     size: 10.5,
@@ -112,11 +113,11 @@ export async function generateLetterPdf(submission: SubmissionData): Promise<Uin
   const col2X = 180;
   
   page.drawText("Nama Lengkap", { x: col1X, y: currentY, size: 10.5, font: fontBold });
-  page.drawText(`:   ${submission.nama}`, { x: col2X, y: currentY, size: 10.5, font });
+  page.drawText(`:   ${nama}`, { x: col2X, y: currentY, size: 10.5, font });
   
   currentY -= 20;
   page.drawText("NIM", { x: col1X, y: currentY, size: 10.5, font: fontBold });
-  page.drawText(`:   ${submission.nim}`, { x: col2X, y: currentY, size: 10.5, font });
+  page.drawText(`:   ${nim}`, { x: col2X, y: currentY, size: 10.5, font });
   
   currentY -= 20;
   page.drawText("Program Studi", { x: col1X, y: currentY, size: 10.5, font: fontBold });
@@ -128,7 +129,7 @@ export async function generateLetterPdf(submission: SubmissionData): Promise<Uin
   
   currentY -= 20;
   page.drawText("Keperluan", { x: col1X, y: currentY, size: 10.5, font: fontBold });
-  page.drawText(`:   ${submission.tujuan || "Administrasi akademik mahasiswa"}`, { x: col2X, y: currentY, size: 10.5, font });
+  page.drawText(`:   ${tujuan || "Administrasi akademik mahasiswa"}`, { x: col2X, y: currentY, size: 10.5, font });
   
   // 5. Isi Deskripsi Utama (Menyesuaikan dengan Jenis Surat)
   currentY -= 40;
@@ -167,7 +168,7 @@ export async function generateLetterPdf(submission: SubmissionData): Promise<Uin
   currentY -= 70;
   const signX = width - 230;
   
-  page.drawText(`Pontianak, ${submission.tanggal}`, {
+  page.drawText(`Pontianak, ${tanggal}`, {
     x: signX,
     y: currentY,
     size: 10.5,

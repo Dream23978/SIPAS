@@ -53,7 +53,8 @@ export function PdfPreviewModal({ submission, isOpen, onClose }: PdfPreviewModal
     if (!pdfUrl) return;
     const a = document.createElement("a");
     a.href = pdfUrl;
-    a.download = `Surat-${submission.jenisSurat.replace(/\s+/g, "_")}-${submission.nama.replace(/\s+/g, "_")}.pdf`;
+    const jenisSurat = submission.master_template?.nama_surat ?? submission.template_id;
+    a.download = `Surat-${jenisSurat.replace(/\s+/g, "_")}-${submission.payload_data.nama.replace(/\s+/g, "_")}.pdf`;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
@@ -71,7 +72,7 @@ export function PdfPreviewModal({ submission, isOpen, onClose }: PdfPreviewModal
             </div>
             <div>
               <h3 className="text-sm font-bold text-slate-800">Preview Dokumen Surat</h3>
-              <p className="text-[10px] text-slate-400 font-semibold">{submission.id} • {submission.nama} ({submission.nim})</p>
+              <p className="text-[10px] text-slate-400 font-semibold">{submission.id.substring(0, 8).toUpperCase()} • {submission.payload_data.nama} ({submission.nim_nip})</p>
             </div>
           </div>
           

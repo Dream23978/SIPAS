@@ -1,6 +1,6 @@
 import { FileText, Search, ArrowRight } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { Submission } from "./types";
+import type { Submission } from "./types";
 
 interface DashboardTabProps {
   submissions: Submission[];
@@ -19,6 +19,15 @@ export function DashboardTab({
   setActiveTab,
   setNewlySubmitted,
 }: DashboardTabProps) {
+
+  const formatDate = (dateStr: string) => {
+    return new Date(dateStr).toLocaleDateString("id-ID", {
+      day: "numeric",
+      month: "short",
+      year: "numeric",
+    });
+  };
+
   return (
     <div className="flex flex-col gap-6">
       {/* Quick Action Grid */}
@@ -68,7 +77,7 @@ export function DashboardTab({
           >
             <input
               type="text"
-              placeholder="CONTOH: SRT-2026-0001"
+              placeholder="MASUKKAN ID PELACAKAN"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               className="flex-1 bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-xs font-semibold tracking-wider placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 text-slate-700"
@@ -109,11 +118,13 @@ export function DashboardTab({
                   <tr key={sub.id} className="border-b border-slate-50 last:border-0 hover:bg-slate-50/50 transition-colors">
                     <td className="py-4 font-mono font-bold text-slate-700">
                       <span className="bg-slate-50 border border-slate-200 px-2.5 py-1 rounded text-[10px]">
-                        {sub.id}
+                        {sub.id.substring(0, 8).toUpperCase()}
                       </span>
                     </td>
-                    <td className="py-4 font-semibold text-slate-800">{sub.jenisSurat}</td>
-                    <td className="py-4 text-slate-400 font-medium">{sub.tanggal}</td>
+                    <td className="py-4 font-semibold text-slate-800">
+                      {sub.master_template?.nama_surat ?? sub.template_id}
+                    </td>
+                    <td className="py-4 text-slate-400 font-medium">{formatDate(sub.created_at)}</td>
                     <td className="py-4">
                       <span
                         className={cn(

@@ -1,7 +1,3 @@
-"use client";
-
-import { useEffect, useState } from "react";
-import Link from "next/link";
 import { 
   FileText, 
   Clock, 
@@ -11,18 +7,12 @@ import {
   Calendar,
   AlertCircle
 } from "lucide-react";
-import { Submission } from "@/components/sipas/types";
+import Link from "next/link";
+import type { Submission } from "@/components/sipas/types";
+import { getAllPengajuan } from "@/app/actions";
 
-export default function AdminDashboardPage() {
-  const [submissions, setSubmissions] = useState<Submission[]>([]);
-
-  useEffect(() => {
-    // Load submissions from localStorage
-    const saved = localStorage.getItem("sipas_submissions");
-    if (saved) {
-      setSubmissions(JSON.parse(saved));
-    }
-  }, []);
+export default async function AdminDashboardPage() {
+  const submissions: Submission[] = await getAllPengajuan();
 
   const getFormattedDate = () => {
     const options: Intl.DateTimeFormatOptions = {
@@ -32,6 +22,14 @@ export default function AdminDashboardPage() {
       day: "numeric",
     };
     return new Date().toLocaleDateString("id-ID", options);
+  };
+
+  const formatDate = (dateStr: string) => {
+    return new Date(dateStr).toLocaleDateString("id-ID", {
+      day: "numeric",
+      month: "short",
+      year: "numeric",
+    });
   };
 
   // Compute Statistics
@@ -143,8 +141,12 @@ export default function AdminDashboardPage() {
                     className="flex justify-between items-center p-3.5 rounded-xl bg-slate-50/70 border border-slate-100 hover:bg-slate-50 hover:border-slate-200/60 transition-all duration-150"
                   >
                     <div className="flex flex-col gap-1 max-w-[70%]">
-                      <span className="text-xs font-bold text-slate-800 truncate">{sub.jenisSurat}</span>
-                      <span className="text-[10px] text-slate-400 font-semibold">{sub.nama} ({sub.nim}) • {sub.tanggal}</span>
+                      <span className="text-xs font-bold text-slate-800 truncate">
+                        {sub.master_template?.nama_surat ?? sub.template_id}
+                      </span>
+                      <span className="text-[10px] text-slate-400 font-semibold">
+                        {sub.payload_data.nama} ({sub.nim_nip}) • {formatDate(sub.created_at)}
+                      </span>
                     </div>
 
                     <span 
@@ -194,7 +196,7 @@ export default function AdminDashboardPage() {
           </div>
           
           <div className="mt-6 pt-4 border-t border-slate-100 text-[10px] text-slate-400 font-semibold leading-relaxed">
-            Sistem terintegrasi penuh dengan portal mahasiswa via Shared Local State.
+            Sistem terintegrasi penuh dengan database Supabase.
           </div>
         </div>
 

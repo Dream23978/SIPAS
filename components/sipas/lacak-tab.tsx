@@ -1,41 +1,38 @@
-import { useState, useEffect, FormEvent } from "react";
-import { Clock, Check, XCircle } from "lucide-react";
+"use client";
+
+import { useState, useTransition } from "react";
+import { Clock, Check, XCircle, Loader2 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { Submission } from "./types";
+import type { Submission } from "./types";
+import { getPengajuanById } from "@/app/actions";
 
 interface LacakTabProps {
-  submissions: Submission[];
   searchQuery: string;
   setSearchQuery: (query: string) => void;
 }
 
-export function LacakTab({ submissions, searchQuery, setSearchQuery }: LacakTabProps) {
+export function LacakTab({ searchQuery, setSearchQuery }: LacakTabProps) {
   const [searchResult, setSearchResult] = useState<Submission | null>(null);
   const [hasSearched, setHasSearched] = useState(false);
+  const [isPending, startTransition] = useTransition();
 
-  // Sync search when query changes from parent (e.g., Quick Track action)
-  useEffect(() => {
-    if (searchQuery.trim()) {
-      const found = submissions.find(
-        (s) => s.id.toUpperCase() === searchQuery.trim().toUpperCase()
-      );
-      setSearchResult(found || null);
-      setHasSearched(true);
-    } else {
-      setSearchResult(null);
-      setHasSearched(false);
-    }
-  }, [searchQuery, submissions]);
-
-  const handleSearch = (e: FormEvent) => {
+  const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
-    if (searchQuery.trim()) {
-      const found = submissions.find(
-        (s) => s.id.toUpperCase() === searchQuery.trim().toUpperCase()
-      );
-      setSearchResult(found || null);
+    if (!searchQuery.trim()) return;
+
+    startTransition(async () => {
+      const result = await getPengajuanById(searchQuery.trim());
+      setSearchResult(result);
       setHasSearched(true);
-    }
+    });
+  };
+
+  const formatDate = (dateStr: string) => {
+    return new Date(dateStr).toLocaleDateString("id-ID", {
+      day: "numeric",
+      month: "short",
+      year: "numeric",
+    });
   };
 
   return (
@@ -50,16 +47,17 @@ export function LacakTab({ submissions, searchQuery, setSearchQuery }: LacakTabP
         <form onSubmit={handleSearch} className="flex gap-2">
           <input
             type="text"
-            placeholder="MASUKKAN NOMOR PELACAKAN (E.G. SRT-2026-0001)"
+            placeholder="MASUKKAN ID PELACAKAN"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            className="flex-1 bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 text-xs font-semibold tracking-widest placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 text-slate-700 uppercase"
+            className="flex-1 bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 text-xs font-semibold tracking-widest placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 text-slate-700"
           />
           <button
             type="submit"
-            className="bg-[#0f172a] hover:bg-[#1e293b] text-white text-xs font-bold px-6 py-3 rounded-xl transition-all duration-200 shadow-sm"
+            disabled={isPending}
+            className="bg-[#0f172a] hover:bg-[#1e293b] disabled:bg-slate-400 text-white text-xs font-bold px-6 py-3 rounded-xl transition-all duration-200 shadow-sm"
           >
-            Cari Surat
+            {isPending ? <Loader2 className="animate-spin" size={14} /> : "Cari Surat"}
           </button>
         </form>
       </div>
@@ -74,14 +72,18 @@ export function LacakTab({ submissions, searchQuery, setSearchQuery }: LacakTabP
               <div className="flex justify-between items-start border-b border-slate-100 pb-5 mb-6">
                 <div>
                   <span className="text-[10px] font-bold text-indigo-600 bg-indigo-50 border border-indigo-100/50 px-2 py-0.5 rounded">
-                    {searchResult.id}
+                    {searchResult.id.substring(0, 8).toUpperCase()}
                   </span>
-                  <h4 className="text-sm font-bold text-slate-800 mt-2">{searchResult.jenisSurat}</h4>
-                  <p className="text-[11px] text-slate-400 font-medium mt-1">Tujuan: {searchResult.tujuan || "-"}</p>
+                  <h4 className="text-sm font-bold text-slate-800 mt-2">
+                    {searchResult.master_template?.nama_surat ?? searchResult.template_id}
+                  </h4>
+                  <p className="text-[11px] text-slate-400 font-medium mt-1">
+                    Tujuan: {searchResult.payload_data.tujuan || "-"}
+                  </p>
                 </div>
                 <div className="text-right">
                   <span className="text-[10px] text-slate-400 font-bold">DIAJUKAN PADA</span>
-                  <p className="text-xs font-bold text-slate-700 mt-1">{searchResult.tanggal}</p>
+                  <p className="text-xs font-bold text-slate-700 mt-1">{formatDate(searchResult.created_at)}</p>
                 </div>
               </div>
 
@@ -101,7 +103,7 @@ export function LacakTab({ submissions, searchQuery, setSearchQuery }: LacakTabP
                       Berkas pengajuan telah diterima oleh sistem dan masuk antrean BAAK.
                     </p>
                     <span className="text-[10px] text-slate-400 font-bold block mt-1.5">
-                      {searchResult.tanggal} • 09:30
+                      {formatDate(searchResult.created_at)}
                     </span>
                   </div>
                 </div>
@@ -129,7 +131,7 @@ export function LacakTab({ submissions, searchQuery, setSearchQuery }: LacakTabP
                     </p>
                     {searchResult.status !== "DIKIRIM" && (
                       <span className="text-[10px] text-slate-400 font-bold block mt-1.5">
-                        {searchResult.tanggal} • 14:15
+                        {formatDate(searchResult.updated_at)}
                       </span>
                     )}
                   </div>
@@ -165,7 +167,7 @@ export function LacakTab({ submissions, searchQuery, setSearchQuery }: LacakTabP
                     </p>
                     {searchResult.status === "SELESAI" && (
                       <span className="text-[10px] text-slate-400 font-bold block mt-1.5">
-                        {searchResult.tanggal} • 16:00
+                        {formatDate(searchResult.updated_at)}
                       </span>
                     )}
                   </div>
@@ -205,7 +207,7 @@ export function LacakTab({ submissions, searchQuery, setSearchQuery }: LacakTabP
               </div>
               <h4 className="text-xs font-bold text-slate-800">Nomor Pelacakan Tidak Ditemukan</h4>
               <p className="text-[10px] text-slate-400 font-medium max-w-xs mt-1 mx-auto leading-relaxed">
-                Silakan periksa kembali format nomor pelacakan Anda (contoh: SRT-2026-0001) atau pastikan Anda telah melakukan pengisian formulir.
+                Silakan periksa kembali ID pelacakan Anda atau pastikan Anda telah melakukan pengisian formulir.
               </p>
             </div>
           )}
