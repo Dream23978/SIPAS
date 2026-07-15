@@ -79,7 +79,25 @@ export async function generateLetterPdf(submission: Submission): Promise<Uint8Ar
     color: rgb(0.1, 0.1, 0.1),
   });
   
-  const serialNumber = `Nomor: ${submission.id.substring(0, 8).toUpperCase()}/A.6/FI-UM/2026`;
+  // Ambil nomor urut pengajuan berdasarkan tanggal dibuat (created_at)
+  let sequenceNumber = 1;
+  try {
+    const { createClient } = await import("@/lib/supabase/client");
+    const supabase = createClient();
+    const { count, error } = await supabase
+      .from("pengajuan_surat")
+      .select("*", { count: "exact", head: true })
+      .lte("created_at", submission.created_at);
+
+    if (!error && count !== null) {
+      sequenceNumber = count;
+    }
+  } catch (err) {
+    console.error("Gagal mengambil nomor urut pengajuan:", err);
+  }
+
+  const paddedSequence = String(sequenceNumber).padStart(3, "0");
+  const serialNumber = `Nomor: SRT/${paddedSequence}/A.6/FI-UM/2026`;
   page.drawText(serialNumber, {
     x: 50,
     y: height - 165,
@@ -99,7 +117,7 @@ export async function generateLetterPdf(submission: Submission): Promise<Uint8Ar
   });
   
   currentY -= 15;
-  page.drawText("Fakultas Teknik Universitas Muhammadiyah Pontianak menerangkan bahwa:", {
+  page.drawText("Fakultas Teknik dan Ilmu Komputer Universitas Muhammadiyah Pontianak menerangkan bahwa:", {
     x: 50,
     y: currentY,
     size: 10.5,
@@ -121,11 +139,11 @@ export async function generateLetterPdf(submission: Submission): Promise<Uint8Ar
   
   currentY -= 20;
   page.drawText("Program Studi", { x: col1X, y: currentY, size: 10.5, font: fontBold });
-  page.drawText(":   Informatika", { x: col2X, y: currentY, size: 10.5, font });
+  page.drawText(":   Sistem Informasi", { x: col2X, y: currentY, size: 10.5, font });
   
   currentY -= 20;
   page.drawText("Fakultas", { x: col1X, y: currentY, size: 10.5, font: fontBold });
-  page.drawText(":   Teknik", { x: col2X, y: currentY, size: 10.5, font });
+  page.drawText(":   Teknik dan Ilmu Komputer", { x: col2X, y: currentY, size: 10.5, font });
   
   currentY -= 20;
   page.drawText("Keperluan", { x: col1X, y: currentY, size: 10.5, font: fontBold });
@@ -141,7 +159,7 @@ export async function generateLetterPdf(submission: Submission): Promise<Uint8Ar
   });
   
   currentY -= 15;
-  page.drawText("Informatika Universitas Muhammadiyah Pontianak pada semester berjalan.", {
+  page.drawText("Sistem Informasi Universitas Muhammadiyah Pontianak pada semester berjalan.", {
     x: 50,
     y: currentY,
     size: 10.5,
@@ -176,7 +194,7 @@ export async function generateLetterPdf(submission: Submission): Promise<Uint8Ar
   });
   
   currentY -= 15;
-  page.drawText("Ketua Program Studi Informatika,", {
+  page.drawText("Ketua Program Studi Sistem Informasi,", {
     x: signX,
     y: currentY,
     size: 10.5,
